@@ -61,14 +61,16 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .status-dot.online{background:var(--accent);box-shadow:0 0 6px var(--accent)}
 .status-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red)}
+.status-dot.unknown{background:var(--muted)}
 .status-dot.checking{background:var(--amber);animation:pulse 1s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 .site-info{flex:1;min-width:0}
 .site-host{font-family:var(--font-mono);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.site-meta{font-size:11px;color:var(--muted);margin-top:3px;display:flex;gap:12px;font-family:var(--font-mono)}
+.site-meta{font-size:11px;color:var(--muted);margin-top:3px;display:flex;gap:12px;font-family:var(--font-mono);flex-wrap:wrap}
 .badge{font-family:var(--font-mono);font-size:10px;letter-spacing:.05em;padding:2px 8px;border-radius:4px;flex-shrink:0}
 .badge.online{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,255,136,.2)}
 .badge.offline{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,68,85,.2)}
+.badge.unknown{background:var(--surface2);color:var(--muted);border:1px solid var(--border2)}
 .badge.checking{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,170,0,.2)}
 .card-actions{display:flex;gap:6px}
 .history-bar{display:flex;gap:2px;margin-top:8px;height:4px}
@@ -101,7 +103,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .tg-status.ok{color:var(--accent)}
 .tg-status.fail{color:var(--red)}
 .hint{font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:4px;line-height:1.5}
-/* user list */
 .user-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .user-row{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px}
 .user-row-name{flex:1;font-family:var(--font-mono);font-size:12px}
@@ -167,7 +168,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 <div class="modal-overlay" id="settings-modal">
   <div class="modal">
     <div class="modal-title">Settings <button class="modal-close" onclick="closeSettings()">✕</button></div>
-
     <div class="modal-section">Account</div>
     <div class="field"><label>New username</label><input type="text" id="s-newuser" placeholder="new username"/></div>
     <div class="field"><label>New password</label><input type="password" id="s-newpass" placeholder="leave blank to keep current"/></div>
@@ -175,7 +175,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
     <div class="modal-error" id="settings-error"></div>
     <div class="modal-success" id="settings-success"></div>
     <button class="btn-primary" onclick="saveCredentials()" style="margin-top:4px">Save account changes</button>
-
     <div class="modal-section">Telegram notifications</div>
     <div class="two-col">
       <div class="field"><label>Bot token</label><input type="password" id="tg-token" placeholder="123456:ABC..."/></div>
@@ -192,14 +191,11 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
       <button class="btn-secondary" onclick="testTelegram()">Send test message</button>
       <span class="tg-status" id="tg-status"></span>
     </div>
-
     <div class="modal-section">Email notifications</div>
     <div class="field"><label>Your email address</label><input type="email" id="email-input" placeholder="you@example.com"/></div>
     <p class="hint">Opens your mail client with a pre-filled alert when a site changes status.</p>
     <button class="btn-primary" onclick="saveNotificationSettings()" style="margin-top:1rem">Save notification settings</button>
     <div class="modal-success" id="notif-success"></div>
-
-    <!-- Admin only -->
     <div id="admin-section" style="display:none">
       <div class="modal-section">User management</div>
       <div class="user-list" id="user-list"></div>
@@ -211,22 +207,19 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
       <div class="modal-error" id="user-error"></div>
       <div class="modal-success" id="user-success"></div>
     </div>
-
     <div class="modal-section">Danger zone</div>
     <button class="btn-danger" onclick="doLogout()">Sign out</button>
   </div>
 </div>
 
 <script>
-const PROXY='https://api.allorigins.win/get?url=';
 let sites=[],currentUser='',isAdmin=false,countdownTimer=null,countdownSec=0;
 let notifSettings={tgToken:'',tgChat:'',tgNotify:'both',email:''};
 
-function uid(){return Math.random().toString(36).slice(2,9)}
 function fmt(url){try{return new URL(url).hostname}catch(e){return url}}
 function timeAgo(ts){
   if(!ts)return'never';
-  const s=Math.round((Date.now()-ts)/1000);
+  const s=Math.round((Date.now()-new Date(ts).getTime())/1000);
   if(s<60)return s+'s ago';
   if(s<3600)return Math.floor(s/60)+'m ago';
   return Math.floor(s/3600)+'h ago';
@@ -256,7 +249,7 @@ async function doLogout(){
   document.getElementById('l-pass').value='';
   document.getElementById('login-btn').disabled=false;
   document.getElementById('login-btn').textContent='Sign in';
-  closeSettings();
+  sites=[];closeSettings();
 }
 
 async function checkAuth(){
@@ -272,7 +265,7 @@ function showApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('username-display').textContent=currentUser;
   document.getElementById('admin-badge').style.display=isAdmin?'inline':'none';
-  loadSites();loadNotifSettings();applyInterval();
+  loadNotifSettings();loadSites();applyInterval();
 }
 
 function openSettings(){
@@ -312,7 +305,6 @@ async function saveCredentials(){
   }catch(e){err.textContent='Connection error';}
 }
 
-// ── USER MANAGEMENT ──
 async function loadUsers(){
   const list=document.getElementById('user-list');
   list.innerHTML='<div style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">Loading...</div>';
@@ -342,8 +334,7 @@ async function createUser(){
     const r=await fetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),credentials:'include'});
     const d=await r.json();
     if(!r.ok){err.textContent=d.error||'Failed to create user';return;}
-    document.getElementById('new-username').value='';
-    document.getElementById('new-password').value='';
+    document.getElementById('new-username').value='';document.getElementById('new-password').value='';
     suc.textContent='User created!';setTimeout(()=>suc.textContent='',3000);
     loadUsers();
   }catch(e){err.textContent='Connection error';}
@@ -359,7 +350,6 @@ async function deleteUser(id,username){
   }catch(e){document.getElementById('user-error').textContent='Connection error';}
 }
 
-// ── NOTIFICATIONS ──
 function loadNotifSettings(){
   try{const s=localStorage.getItem('notif_settings');if(s)notifSettings=Object.assign(notifSettings,JSON.parse(s));}catch(e){}
 }
@@ -376,6 +366,7 @@ function buildTgUrl(msg){return'https://api.telegram.org/bot'+notifSettings.tgTo
 async function sendTelegram(msg){
   if(!notifSettings.tgToken||!notifSettings.tgChat)return false;
   const directUrl=buildTgUrl(msg);
+  const PROXY='https://api.allorigins.win/get?url=';
   try{
     const r=await fetch(PROXY+encodeURIComponent(directUrl),{signal:AbortSignal.timeout(10000)});
     const d=await r.json();
@@ -407,41 +398,68 @@ function notifyStatusChange(site,newStatus){
   }
 }
 
-// ── SITES ──
-function loadSites(){try{const s=localStorage.getItem('wst_sites');if(s)sites=JSON.parse(s);}catch(e){}render();}
-function saveSites(){try{localStorage.setItem('wst_sites',JSON.stringify(sites));}catch(e){}}
+async function loadSites(){
+  try{
+    const r=await fetch('/api/sites',{credentials:'include'});
+    const d=await r.json();
+    if(!r.ok)return;
+    sites=d.sites.map(s=>({
+      id:s.id,url:s.url,
+      status:s.status||'unknown',
+      responseTime:s.response_time,
+      lastChecked:s.last_checked,
+      uptime:s.uptime_pct,
+      history:JSON.parse(s.history||'[]')
+    }));
+    render();
+  }catch(e){}
+}
 
 async function checkSite(site){
-  const prev=site.status;site.status='checking';render();
-  const t0=Date.now();
+  const prev=site.status;
+  site.status='checking';render();
   try{
-    const r=await fetch(PROXY+encodeURIComponent(site.url),{signal:AbortSignal.timeout(9000)});
-    const ms=Date.now()-t0;const d=await r.json();
-    const up=(d.status&&d.status.http_code&&d.status.http_code<400)||!!d.contents;
-    site.status=up?'online':'offline';site.responseTime=up?ms:null;
-  }catch(e){site.status='offline';site.responseTime=null;}
-  site.lastChecked=Date.now();
-  site.history=site.history||[];
-  site.history.push(site.status==='online'?1:0);
-  if(site.history.length>30)site.history=site.history.slice(-30);
-  site.uptime=Math.round(site.history.filter(x=>x===1).length/site.history.length*100);
-  if(prev&&prev!=='checking'&&prev!==site.status)notifyStatusChange(site,site.status);
-  saveSites();render();
+    const r=await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:site.id,url:site.url}),credentials:'include'});
+    const d=await r.json();
+    if(r.ok){
+      site.status=d.status;
+      site.responseTime=d.responseTime;
+      site.uptime=d.uptime;
+      site.history=d.history;
+      site.lastChecked=new Date().toISOString();
+      if(prev&&prev!=='checking'&&prev!=='unknown'&&prev!==site.status)notifyStatusChange(site,site.status);
+    }
+  }catch(e){site.status='offline';}
+  render();
 }
+
 async function checkAll(){
   countdownSec=parseInt(document.getElementById('interval-sel').value)||300;
   await Promise.all(sites.map(s=>checkSite(s)));
 }
-function addSite(){
+
+async function addSite(){
   let val=document.getElementById('url-input').value.trim();
   if(!val)return;
   if(!/^https?:\/\//i.test(val))val='https://'+val;
-  if(sites.find(s=>s.url===val))return;
-  const site={id:uid(),url:val,status:'checking',lastChecked:null,responseTime:null,history:[],uptime:null};
-  sites.push(site);document.getElementById('url-input').value='';
-  saveSites();render();checkSite(site);
+  try{
+    const r=await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:val}),credentials:'include'});
+    const d=await r.json();
+    if(!r.ok){alert(d.error||'Failed to add site');return;}
+    document.getElementById('url-input').value='';
+    const site={id:d.site.id,url:d.site.url,status:'unknown',responseTime:null,lastChecked:null,uptime:null,history:[]};
+    sites.push(site);render();
+    checkSite(site);
+  }catch(e){}
 }
-function removeSite(id){sites=sites.filter(s=>s.id!==id);saveSites();render();}
+
+async function removeSite(id){
+  try{
+    await fetch('/api/sites',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),credentials:'include'});
+    sites=sites.filter(s=>s.id!==id);render();
+  }catch(e){}
+}
+
 function applyInterval(){
   clearInterval(countdownTimer);document.getElementById('countdown').textContent='';
   const sec=parseInt(document.getElementById('interval-sel').value)||0;
@@ -454,11 +472,13 @@ function tick(){
   const m=Math.floor(countdownSec/60),s=countdownSec%60;
   document.getElementById('countdown').textContent='next in '+(m?m+'m ':'')+s+'s';
 }
+
 function historyBars(h){
   if(!h||!h.length)return Array(20).fill('<span class="h-uk"></span>').join('');
   const pad=[...Array(Math.max(0,20-h.length)).fill(-1),...h.slice(-20)];
   return pad.map(v=>v===-1?'<span class="h-uk"></span>':v?'<span class="h-on"></span>':'<span class="h-off"></span>').join('');
 }
+
 function render(){
   const list=document.getElementById('sites-list');
   const empty=document.getElementById('empty-state');
@@ -479,15 +499,16 @@ function render(){
         <div class="site-info">
           <div class="site-host">${fmt(s.url)}</div>
           <div class="site-meta">
-            <span>${s.url}</span><span>${timeAgo(s.lastChecked)}</span>
+            <span>${s.url}</span>
+            <span>${timeAgo(s.lastChecked)}</span>
             ${s.responseTime?`<span>${s.responseTime}ms</span>`:''}
-            ${s.uptime!==null?`<span>${s.uptime}% up</span>`:''}
+            ${s.uptime!==null&&s.uptime!==undefined?`<span>${s.uptime}% up</span>`:''}
           </div>
         </div>
         <span class="badge ${s.status}">${s.status==='checking'?'checking…':s.status}</span>
         <div class="card-actions">
-          <button class="btn-sm" onclick="checkSite(sites.find(x=>x.id==='${s.id}'))">Check</button>
-          <button class="btn-sm danger" onclick="removeSite('${s.id}')">Remove</button>
+          <button class="btn-sm" onclick="checkSite(sites.find(x=>x.id===${s.id}))">Check</button>
+          <button class="btn-sm danger" onclick="removeSite(${s.id})">Remove</button>
         </div>
       </div>
       <div class="history-bar">${historyBars(s.history)}</div>
