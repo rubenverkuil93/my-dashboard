@@ -17,13 +17,13 @@ module.exports = async (req, res) => {
     if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
 
     const token = jwt.sign(
-      { userId: user.id, username: user.username },
+      { userId: user.id, username: user.username, isAdmin: user.is_admin },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
     );
 
     res.setHeader('Set-Cookie', `token=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${60 * 60 * 24 * 7}`);
-    return res.status(200).json({ ok: true, username: user.username });
+    return res.status(200).json({ ok: true, username: user.username, isAdmin: user.is_admin });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

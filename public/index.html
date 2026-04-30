@@ -38,6 +38,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .topbar-right{display:flex;align-items:center;gap:10px}
 .user-badge{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
 .user-badge strong{color:var(--text)}
+.admin-badge{font-family:var(--font-mono);font-size:10px;background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,255,136,.2);border-radius:4px;padding:1px 6px}
 .btn-sm{background:transparent;border:1px solid var(--border2);border-radius:5px;padding:5px 12px;color:var(--muted);font-size:12px;cursor:pointer;font-family:var(--font-sans);transition:all .15s}
 .btn-sm:hover{color:var(--text);background:var(--surface2)}
 .btn-sm.danger:hover{border-color:var(--red);color:var(--red)}
@@ -82,7 +83,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .countdown{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:flex-start;justify-content:center;padding:2rem 1rem;overflow-y:auto}
 .modal-overlay.open{display:flex}
-.modal{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:1.5rem;width:100%;max-width:460px;margin:auto}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:1.5rem;width:100%;max-width:480px;margin:auto}
 .modal-title{font-size:16px;font-weight:500;margin-bottom:1.25rem;display:flex;justify-content:space-between;align-items:center}
 .modal-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;line-height:1}
 .modal-close:hover{color:var(--text)}
@@ -100,6 +101,15 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .tg-status.ok{color:var(--accent)}
 .tg-status.fail{color:var(--red)}
 .hint{font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:4px;line-height:1.5}
+/* user list */
+.user-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.user-row{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px}
+.user-row-name{flex:1;font-family:var(--font-mono);font-size:12px}
+.user-row-badge{font-family:var(--font-mono);font-size:10px;background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,255,136,.2);border-radius:4px;padding:1px 6px}
+.user-row-date{font-size:11px;color:var(--muted);font-family:var(--font-mono)}
+.btn-icon{background:transparent;border:1px solid var(--border2);border-radius:4px;padding:3px 8px;color:var(--muted);font-size:11px;cursor:pointer;transition:all .15s}
+.btn-icon:hover{border-color:var(--red);color:var(--red)}
+.new-user-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:8px;align-items:end}
 </style>
 </head>
 <body>
@@ -121,6 +131,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
     <div class="topbar-left"><span>◆</span> site monitor</div>
     <div class="topbar-right">
       <div class="user-badge">signed in as <strong id="username-display">—</strong></div>
+      <span class="admin-badge" id="admin-badge" style="display:none">admin</span>
       <button class="btn-sm" onclick="openSettings()">Settings</button>
       <button class="btn-sm danger" onclick="doLogout()">Sign out</button>
     </div>
@@ -185,9 +196,21 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
     <div class="modal-section">Email notifications</div>
     <div class="field"><label>Your email address</label><input type="email" id="email-input" placeholder="you@example.com"/></div>
     <p class="hint">Opens your mail client with a pre-filled alert when a site changes status.</p>
-
-    <button class="btn-primary" onclick="saveNotificationSettings()" style="margin-top:1.25rem">Save notification settings</button>
+    <button class="btn-primary" onclick="saveNotificationSettings()" style="margin-top:1rem">Save notification settings</button>
     <div class="modal-success" id="notif-success"></div>
+
+    <!-- Admin only -->
+    <div id="admin-section" style="display:none">
+      <div class="modal-section">User management</div>
+      <div class="user-list" id="user-list"></div>
+      <div class="new-user-row">
+        <div class="field" style="margin:0"><label>Username</label><input type="text" id="new-username" placeholder="username"/></div>
+        <div class="field" style="margin:0"><label>Password</label><input type="password" id="new-password" placeholder="password"/></div>
+        <button class="btn-secondary" onclick="createUser()" style="align-self:flex-end">Add user</button>
+      </div>
+      <div class="modal-error" id="user-error"></div>
+      <div class="modal-success" id="user-success"></div>
+    </div>
 
     <div class="modal-section">Danger zone</div>
     <button class="btn-danger" onclick="doLogout()">Sign out</button>
@@ -196,7 +219,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 
 <script>
 const PROXY='https://api.allorigins.win/get?url=';
-let sites=[],currentUser='',countdownTimer=null,countdownSec=0;
+let sites=[],currentUser='',isAdmin=false,countdownTimer=null,countdownSec=0;
 let notifSettings={tgToken:'',tgChat:'',tgNotify:'both',email:''};
 
 function uid(){return Math.random().toString(36).slice(2,9)}
@@ -208,6 +231,7 @@ function timeAgo(ts){
   if(s<3600)return Math.floor(s/60)+'m ago';
   return Math.floor(s/3600)+'h ago';
 }
+function fmtDate(d){return new Date(d).toLocaleDateString()}
 
 async function doLogin(){
   const btn=document.getElementById('login-btn');
@@ -221,7 +245,7 @@ async function doLogin(){
     const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),credentials:'include'});
     const d=await r.json();
     if(!r.ok){err.textContent=d.error||'Invalid credentials';btn.disabled=false;btn.textContent='Sign in';return;}
-    currentUser=d.username;showApp();
+    currentUser=d.username;isAdmin=d.isAdmin;showApp();
   }catch(e){err.textContent='Connection error';btn.disabled=false;btn.textContent='Sign in';}
 }
 
@@ -239,7 +263,7 @@ async function checkAuth(){
   try{
     const r=await fetch('/api/me',{credentials:'include'});
     if(!r.ok)return false;
-    const d=await r.json();currentUser=d.username;return true;
+    const d=await r.json();currentUser=d.username;isAdmin=d.isAdmin;return true;
   }catch(e){return false;}
 }
 
@@ -247,6 +271,7 @@ function showApp(){
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='block';
   document.getElementById('username-display').textContent=currentUser;
+  document.getElementById('admin-badge').style.display=isAdmin?'inline':'none';
   loadSites();loadNotifSettings();applyInterval();
 }
 
@@ -262,6 +287,8 @@ function openSettings(){
   document.getElementById('tg-notify').value=notifSettings.tgNotify;
   document.getElementById('email-input').value=notifSettings.email;
   document.getElementById('tg-status').textContent='';
+  document.getElementById('admin-section').style.display=isAdmin?'block':'none';
+  if(isAdmin)loadUsers();
   document.getElementById('settings-modal').classList.add('open');
 }
 function closeSettings(){document.getElementById('settings-modal').classList.remove('open')}
@@ -280,16 +307,62 @@ async function saveCredentials(){
     if(!r.ok){err.textContent=d.error||'Update failed';return;}
     currentUser=d.username;
     document.getElementById('username-display').textContent=currentUser;
-    document.getElementById('s-curpass').value='';
-    document.getElementById('s-newpass').value='';
+    document.getElementById('s-curpass').value='';document.getElementById('s-newpass').value='';
     suc.textContent='Saved!';setTimeout(()=>suc.textContent='',3000);
   }catch(e){err.textContent='Connection error';}
 }
 
+// ── USER MANAGEMENT ──
+async function loadUsers(){
+  const list=document.getElementById('user-list');
+  list.innerHTML='<div style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">Loading...</div>';
+  try{
+    const r=await fetch('/api/users',{credentials:'include'});
+    const d=await r.json();
+    if(!r.ok){list.innerHTML='';return;}
+    list.innerHTML=d.users.map(u=>`
+      <div class="user-row">
+        <div class="user-row-name">${u.username}</div>
+        ${u.is_admin?'<span class="user-row-badge">admin</span>':''}
+        <div class="user-row-date">${fmtDate(u.created_at)}</div>
+        ${!u.is_admin?`<button class="btn-icon" onclick="deleteUser(${u.id},'${u.username}')">Remove</button>`:''}
+      </div>
+    `).join('');
+  }catch(e){list.innerHTML='';}
+}
+
+async function createUser(){
+  const err=document.getElementById('user-error');
+  const suc=document.getElementById('user-success');
+  err.textContent='';suc.textContent='';
+  const username=document.getElementById('new-username').value.trim();
+  const password=document.getElementById('new-password').value;
+  if(!username||!password){err.textContent='username and password required';return;}
+  try{
+    const r=await fetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),credentials:'include'});
+    const d=await r.json();
+    if(!r.ok){err.textContent=d.error||'Failed to create user';return;}
+    document.getElementById('new-username').value='';
+    document.getElementById('new-password').value='';
+    suc.textContent='User created!';setTimeout(()=>suc.textContent='',3000);
+    loadUsers();
+  }catch(e){err.textContent='Connection error';}
+}
+
+async function deleteUser(id,username){
+  if(!confirm('Remove user "'+username+'"?'))return;
+  try{
+    const r=await fetch('/api/users',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),credentials:'include'});
+    const d=await r.json();
+    if(!r.ok){document.getElementById('user-error').textContent=d.error||'Failed';return;}
+    loadUsers();
+  }catch(e){document.getElementById('user-error').textContent='Connection error';}
+}
+
+// ── NOTIFICATIONS ──
 function loadNotifSettings(){
   try{const s=localStorage.getItem('notif_settings');if(s)notifSettings=Object.assign(notifSettings,JSON.parse(s));}catch(e){}
 }
-
 function saveNotificationSettings(){
   notifSettings.tgToken=document.getElementById('tg-token').value.trim();
   notifSettings.tgChat=document.getElementById('tg-chat').value.trim();
@@ -297,19 +370,14 @@ function saveNotificationSettings(){
   notifSettings.email=document.getElementById('email-input').value.trim();
   try{localStorage.setItem('notif_settings',JSON.stringify(notifSettings));}catch(e){}
   const suc=document.getElementById('notif-success');
-  suc.textContent='Notification settings saved!';setTimeout(()=>suc.textContent='',3000);
+  suc.textContent='Saved!';setTimeout(()=>suc.textContent='',3000);
 }
-
-function buildTgUrl(msg){
-  return 'https://api.telegram.org/bot'+notifSettings.tgToken+'/sendMessage?chat_id='+encodeURIComponent(notifSettings.tgChat)+'&text='+encodeURIComponent(msg);
-}
-
+function buildTgUrl(msg){return'https://api.telegram.org/bot'+notifSettings.tgToken+'/sendMessage?chat_id='+encodeURIComponent(notifSettings.tgChat)+'&text='+encodeURIComponent(msg)}
 async function sendTelegram(msg){
   if(!notifSettings.tgToken||!notifSettings.tgChat)return false;
   const directUrl=buildTgUrl(msg);
-  const proxied=PROXY+encodeURIComponent(directUrl);
   try{
-    const r=await fetch(proxied,{signal:AbortSignal.timeout(10000)});
+    const r=await fetch(PROXY+encodeURIComponent(directUrl),{signal:AbortSignal.timeout(10000)});
     const d=await r.json();
     if(d.contents){try{const inner=JSON.parse(d.contents);if(inner.ok===true)return true;}catch(e){}}
     if(d.status&&d.status.http_code===200)return true;
@@ -318,7 +386,6 @@ async function sendTelegram(msg){
     try{const r2=await fetch(directUrl,{signal:AbortSignal.timeout(10000)});const d2=await r2.json();return d2.ok===true;}catch(e2){return false;}
   }
 }
-
 async function testTelegram(){
   const el=document.getElementById('tg-status');
   notifSettings.tgToken=document.getElementById('tg-token').value.trim();
@@ -328,7 +395,6 @@ async function testTelegram(){
   if(ok){el.textContent='Sent!';el.className='tg-status ok';}
   else{el.textContent='Failed — check token and chat ID';el.className='tg-status fail';}
 }
-
 function notifyStatusChange(site,newStatus){
   if(notifSettings.tgNotify==='none')return;
   if(notifSettings.tgNotify==='offline'&&newStatus!=='offline')return;
@@ -337,25 +403,20 @@ function notifyStatusChange(site,newStatus){
   if(notifSettings.tgToken&&notifSettings.tgChat)sendTelegram(msg);
   if(notifSettings.email){
     const sub=encodeURIComponent('['+icon+'] '+fmt(site.url)+' is '+newStatus);
-    const body=encodeURIComponent(msg);
-    window.open('mailto:'+notifSettings.email+'?subject='+sub+'&body='+body,'_blank');
+    window.open('mailto:'+notifSettings.email+'?subject='+sub+'&body='+encodeURIComponent(msg),'_blank');
   }
 }
 
-function loadSites(){
-  try{const s=localStorage.getItem('wst_sites');if(s)sites=JSON.parse(s);}catch(e){}
-  render();
-}
+// ── SITES ──
+function loadSites(){try{const s=localStorage.getItem('wst_sites');if(s)sites=JSON.parse(s);}catch(e){}render();}
 function saveSites(){try{localStorage.setItem('wst_sites',JSON.stringify(sites));}catch(e){}}
 
 async function checkSite(site){
-  const prev=site.status;
-  site.status='checking';render();
+  const prev=site.status;site.status='checking';render();
   const t0=Date.now();
   try{
     const r=await fetch(PROXY+encodeURIComponent(site.url),{signal:AbortSignal.timeout(9000)});
-    const ms=Date.now()-t0;
-    const d=await r.json();
+    const ms=Date.now()-t0;const d=await r.json();
     const up=(d.status&&d.status.http_code&&d.status.http_code<400)||!!d.contents;
     site.status=up?'online':'offline';site.responseTime=up?ms:null;
   }catch(e){site.status='offline';site.responseTime=null;}
@@ -367,12 +428,10 @@ async function checkSite(site){
   if(prev&&prev!=='checking'&&prev!==site.status)notifyStatusChange(site,site.status);
   saveSites();render();
 }
-
 async function checkAll(){
   countdownSec=parseInt(document.getElementById('interval-sel').value)||300;
   await Promise.all(sites.map(s=>checkSite(s)));
 }
-
 function addSite(){
   let val=document.getElementById('url-input').value.trim();
   if(!val)return;
@@ -382,9 +441,7 @@ function addSite(){
   sites.push(site);document.getElementById('url-input').value='';
   saveSites();render();checkSite(site);
 }
-
 function removeSite(id){sites=sites.filter(s=>s.id!==id);saveSites();render();}
-
 function applyInterval(){
   clearInterval(countdownTimer);document.getElementById('countdown').textContent='';
   const sec=parseInt(document.getElementById('interval-sel').value)||0;
@@ -397,13 +454,11 @@ function tick(){
   const m=Math.floor(countdownSec/60),s=countdownSec%60;
   document.getElementById('countdown').textContent='next in '+(m?m+'m ':'')+s+'s';
 }
-
 function historyBars(h){
   if(!h||!h.length)return Array(20).fill('<span class="h-uk"></span>').join('');
   const pad=[...Array(Math.max(0,20-h.length)).fill(-1),...h.slice(-20)];
   return pad.map(v=>v===-1?'<span class="h-uk"></span>':v?'<span class="h-on"></span>':'<span class="h-off"></span>').join('');
 }
-
 function render(){
   const list=document.getElementById('sites-list');
   const empty=document.getElementById('empty-state');
@@ -424,8 +479,7 @@ function render(){
         <div class="site-info">
           <div class="site-host">${fmt(s.url)}</div>
           <div class="site-meta">
-            <span>${s.url}</span>
-            <span>${timeAgo(s.lastChecked)}</span>
+            <span>${s.url}</span><span>${timeAgo(s.lastChecked)}</span>
             ${s.responseTime?`<span>${s.responseTime}ms</span>`:''}
             ${s.uptime!==null?`<span>${s.uptime}% up</span>`:''}
           </div>
