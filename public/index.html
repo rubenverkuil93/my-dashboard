@@ -58,17 +58,14 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .toolbar-left{display:flex;align-items:center;gap:10px}
 .toolbar select{background:var(--surface);border:1px solid var(--border2);border-radius:5px;padding:5px 10px;color:var(--text);font-size:12px;font-family:var(--font-mono);outline:none}
 .countdown{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
-
-/* site cards */
-.sites{display:flex;flex-direction:column;gap:8px}
-.site-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;transition:border-color .2s,opacity .15s;cursor:default}
-.site-card:hover{border-color:var(--border2)}
-.site-card.dragging{opacity:.4;border-color:var(--accent)}
-.site-card.drag-over{border-color:var(--accent);border-style:dashed}
+.sites{display:flex;flex-direction:column;gap:8px;user-select:none}
+.site-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;transition:border-color .15s,transform .15s;position:relative}
+.site-card.drag-over-top{border-top:2px solid var(--accent)}
+.site-card.drag-over-bottom{border-bottom:2px solid var(--accent)}
+.site-card.dragging{opacity:.5;transform:scale(.98)}
 .card-row{display:flex;align-items:center;gap:12px}
-.drag-handle{color:var(--border2);cursor:grab;font-size:16px;flex-shrink:0;user-select:none;transition:color .15s;line-height:1}
+.drag-handle{color:var(--border2);cursor:grab;font-size:18px;flex-shrink:0;line-height:1;padding:0 2px;transition:color .15s}
 .drag-handle:hover{color:var(--muted)}
-.drag-handle:active{cursor:grabbing}
 .status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .status-dot.online{background:var(--accent);box-shadow:0 0 6px var(--accent)}
 .status-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red)}
@@ -90,8 +87,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .h-off{background:var(--red);opacity:.6}
 .h-uk{background:var(--border2)}
 .empty{text-align:center;padding:3rem;color:var(--muted);font-family:var(--font-mono);font-size:13px}
-
-/* modal */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:flex-start;justify-content:center;padding:2rem 1rem;overflow-y:auto}
 .modal-overlay.open{display:flex}
 .modal{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:1.5rem;width:100%;max-width:480px;margin:auto}
@@ -154,7 +149,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
       <div class="stat"><div class="stat-label">Avg response</div><div class="stat-val" id="s-avg">—</div></div>
     </div>
     <div class="add-bar">
-      <input type="text" id="url-input" placeholder="https://example.com" />
+      <input type="text" id="url-input" placeholder="https://example.com"/>
       <button class="btn-add" onclick="addSite()">+ Add site</button>
     </div>
     <div class="toolbar">
@@ -224,7 +219,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 <script>
 let sites=[],currentUser='',isAdmin=false,countdownTimer=null,countdownSec=0;
 let notifSettings={tgToken:'',tgChat:'',tgNotify:'both',email:''};
-let dragSrcId=null;
 
 function fmt(url){try{return new URL(url).hostname}catch(e){return url}}
 function timeAgo(ts){
@@ -236,7 +230,6 @@ function timeAgo(ts){
 }
 function fmtDate(d){return new Date(d).toLocaleDateString()}
 
-// ── AUTH ──
 async function doLogin(){
   const btn=document.getElementById('login-btn');
   const err=document.getElementById('login-error');
@@ -276,12 +269,9 @@ function showApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('username-display').textContent=currentUser;
   document.getElementById('admin-badge').style.display=isAdmin?'inline':'none';
-  loadNotifSettings();
-  loadSites();
-  applyInterval();
+  loadNotifSettings();loadSites();applyInterval();
 }
 
-// ── SETTINGS ──
 function openSettings(){
   document.getElementById('s-newuser').value=currentUser;
   document.getElementById('s-newpass').value='';
@@ -319,7 +309,6 @@ async function saveCredentials(){
   }catch(e){err.textContent='Connection error';}
 }
 
-// ── USER MANAGEMENT ──
 async function loadUsers(){
   const list=document.getElementById('user-list');
   list.innerHTML='<div style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">Loading...</div>';
@@ -333,8 +322,7 @@ async function loadUsers(){
         ${u.is_admin?'<span class="user-row-badge">admin</span>':''}
         <div class="user-row-date">${fmtDate(u.created_at)}</div>
         ${!u.is_admin?`<button class="btn-icon" onclick="deleteUser(${u.id},'${u.username}')">Remove</button>`:''}
-      </div>
-    `).join('');
+      </div>`).join('');
   }catch(e){list.innerHTML='';}
 }
 
@@ -348,7 +336,7 @@ async function createUser(){
   try{
     const r=await fetch('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password}),credentials:'include'});
     const d=await r.json();
-    if(!r.ok){err.textContent=d.error||'Failed to create user';return;}
+    if(!r.ok){err.textContent=d.error||'Failed';return;}
     document.getElementById('new-username').value='';document.getElementById('new-password').value='';
     suc.textContent='User created!';setTimeout(()=>suc.textContent='',3000);
     loadUsers();
@@ -365,7 +353,6 @@ async function deleteUser(id,username){
   }catch(e){document.getElementById('user-error').textContent='Connection error';}
 }
 
-// ── NOTIFICATIONS ──
 function loadNotifSettings(){
   try{const s=localStorage.getItem('notif_settings');if(s)notifSettings=Object.assign(notifSettings,JSON.parse(s));}catch(e){}
 }
@@ -397,9 +384,9 @@ async function testTelegram(){
   notifSettings.tgToken=document.getElementById('tg-token').value.trim();
   notifSettings.tgChat=document.getElementById('tg-chat').value.trim();
   el.textContent='Sending...';el.className='tg-status';
-  const ok=await sendTelegram('Site Monitor: test message. Notifications are working!');
-  if(ok){el.textContent='Sent!';el.className='tg-status ok';}
-  else{el.textContent='Failed — check token and chat ID';el.className='tg-status fail';}
+  const ok=await sendTelegram('Site Monitor: test message!');
+  el.textContent=ok?'Sent!':'Failed — check token and chat ID';
+  el.className='tg-status '+(ok?'ok':'fail');
 }
 function notifyStatusChange(site,newStatus){
   if(notifSettings.tgNotify==='none')return;
@@ -413,7 +400,6 @@ function notifyStatusChange(site,newStatus){
   }
 }
 
-// ── SITES ──
 async function loadSites(){
   try{
     const r=await fetch('/api/sites',{credentials:'include'});
@@ -425,10 +411,10 @@ async function loadSites(){
       responseTime:s.response_time,
       lastChecked:s.last_checked,
       uptime:s.uptime_pct,
-      history:(() => { try { return JSON.parse(s.history||'[]'); } catch(e) { return []; } })()
+      history:(()=>{try{return JSON.parse(s.history||'[]');}catch(e){return[];}})()
     }));
     render();
-  }catch(e){console.error('loadSites error',e);}
+  }catch(e){console.error('loadSites',e);}
 }
 
 async function checkSite(site){
@@ -438,10 +424,8 @@ async function checkSite(site){
     const r=await fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:site.id,url:site.url}),credentials:'include'});
     const d=await r.json();
     if(r.ok){
-      site.status=d.status;
-      site.responseTime=d.responseTime;
-      site.uptime=d.uptime;
-      site.history=d.history;
+      site.status=d.status;site.responseTime=d.responseTime;
+      site.uptime=d.uptime;site.history=d.history;
       site.lastChecked=new Date().toISOString();
       if(prev&&prev!=='checking'&&prev!=='unknown'&&prev!==site.status)notifyStatusChange(site,site.status);
     }
@@ -464,8 +448,7 @@ async function addSite(){
     if(!r.ok){alert(d.error||'Failed to add site');return;}
     document.getElementById('url-input').value='';
     const site={id:d.site.id,url:d.site.url,status:'unknown',responseTime:null,lastChecked:null,uptime:null,history:[]};
-    sites.push(site);render();
-    checkSite(site);
+    sites.push(site);render();checkSite(site);
   }catch(e){}
 }
 
@@ -476,38 +459,85 @@ async function removeSite(id){
   }catch(e){}
 }
 
-// ── DRAG & DROP ──
-function onDragStart(e,id){
-  dragSrcId=id;
-  e.dataTransfer.effectAllowed='move';
-  setTimeout(()=>e.target.closest('.site-card').classList.add('dragging'),0);
-}
-function onDragEnd(e){
-  e.target.closest('.site-card').classList.remove('dragging');
-  document.querySelectorAll('.site-card').forEach(c=>c.classList.remove('drag-over'));
-}
-function onDragOver(e,id){
-  e.preventDefault();
-  e.dataTransfer.dropEffect='move';
-  document.querySelectorAll('.site-card').forEach(c=>c.classList.remove('drag-over'));
-  if(id!==dragSrcId)e.target.closest('.site-card').classList.add('drag-over');
-}
-function onDrop(e,id){
-  e.preventDefault();
-  if(id===dragSrcId)return;
-  const fromIdx=sites.findIndex(s=>s.id===dragSrcId);
-  const toIdx=sites.findIndex(s=>s.id===id);
-  if(fromIdx===-1||toIdx===-1)return;
-  const moved=sites.splice(fromIdx,1)[0];
-  sites.splice(toIdx,0,moved);
-  render();
-  saveOrder();
-}
 async function saveOrder(){
-  const order=sites.map(s=>s.id);
   try{
-    await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order}),credentials:'include'});
+    await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order:sites.map(s=>s.id)}),credentials:'include'});
   }catch(e){}
+}
+
+// ── DRAG & DROP (pointer events — reliable across all browsers) ──
+let dragState=null;
+
+function initDrag(handle,siteId){
+  handle.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    const card=handle.closest('.site-card');
+    const list=document.getElementById('sites-list');
+    const cardRect=card.getBoundingClientRect();
+    const offsetY=e.clientY-cardRect.top;
+
+    // Create ghost
+    const ghost=card.cloneNode(true);
+    ghost.style.cssText=`position:fixed;left:${cardRect.left}px;top:${cardRect.top}px;width:${cardRect.width}px;opacity:0.7;pointer-events:none;z-index:999;border:1px solid var(--accent);border-radius:8px;background:var(--surface);`;
+    document.body.appendChild(ghost);
+    card.classList.add('dragging');
+
+    dragState={siteId,ghost,offsetY,list};
+
+    handle.setPointerCapture(e.pointerId);
+
+    handle.addEventListener('pointermove',onPointerMove);
+    handle.addEventListener('pointerup',onPointerUp,{once:true});
+  });
+}
+
+function onPointerMove(e){
+  if(!dragState)return;
+  const{ghost,offsetY,list}=dragState;
+  ghost.style.top=(e.clientY-offsetY)+'px';
+
+  // Find which card we're hovering over
+  const cards=[...list.querySelectorAll('.site-card:not(.dragging)')];
+  cards.forEach(c=>c.classList.remove('drag-over-top','drag-over-bottom'));
+
+  for(const c of cards){
+    const rect=c.getBoundingClientRect();
+    if(e.clientY>=rect.top&&e.clientY<=rect.bottom){
+      if(e.clientY<rect.top+rect.height/2) c.classList.add('drag-over-top');
+      else c.classList.add('drag-over-bottom');
+      break;
+    }
+  }
+}
+
+function onPointerUp(e){
+  if(!dragState)return;
+  const{siteId,ghost,list}=dragState;
+  ghost.remove();
+
+  const cards=[...list.querySelectorAll('.site-card')];
+  const srcIdx=sites.findIndex(s=>s.id===siteId);
+  let targetIdx=-1;
+  let insertAfter=false;
+
+  cards.forEach((c,i)=>{
+    if(c.classList.contains('drag-over-top')){targetIdx=i;insertAfter=false;}
+    if(c.classList.contains('drag-over-bottom')){targetIdx=i;insertAfter=true;}
+    c.classList.remove('drag-over-top','drag-over-bottom','dragging');
+  });
+
+  if(targetIdx!==-1&&targetIdx!==srcIdx){
+    const moved=sites.splice(srcIdx,1)[0];
+    let insertAt=targetIdx;
+    if(insertAfter) insertAt=targetIdx<srcIdx?targetIdx+1:targetIdx;
+    else insertAt=targetIdx>srcIdx?targetIdx-1:targetIdx;
+    sites.splice(insertAt,0,moved);
+    render();
+    saveOrder();
+  }
+
+  e.target.removeEventListener('pointermove',onPointerMove);
+  dragState=null;
 }
 
 function applyInterval(){
@@ -543,12 +573,7 @@ function render(){
   if(!sites.length){empty.style.display='block';list.innerHTML='';return;}
   empty.style.display='none';
   list.innerHTML=sites.map(s=>`
-    <div class="site-card"
-      draggable="true"
-      ondragstart="onDragStart(event,${s.id})"
-      ondragend="onDragEnd(event)"
-      ondragover="onDragOver(event,${s.id})"
-      ondrop="onDrop(event,${s.id})">
+    <div class="site-card" data-id="${s.id}">
       <div class="card-row">
         <div class="drag-handle" title="Drag to reorder">⠿</div>
         <div class="status-dot ${s.status}"></div>
@@ -558,7 +583,7 @@ function render(){
             <span>${s.url}</span>
             <span>${timeAgo(s.lastChecked)}</span>
             ${s.responseTime?`<span>${s.responseTime}ms</span>`:''}
-            ${s.uptime!==null&&s.uptime!==undefined?`<span>${s.uptime}% up</span>`:''}
+            ${s.uptime!=null?`<span>${s.uptime}% up</span>`:''}
           </div>
         </div>
         <span class="badge ${s.status}">${s.status==='checking'?'checking…':s.status}</span>
@@ -570,16 +595,20 @@ function render(){
       <div class="history-bar">${historyBars(s.history)}</div>
     </div>
   `).join('');
+
+  // Attach drag handles
+  list.querySelectorAll('.site-card').forEach(card=>{
+    const id=parseInt(card.dataset.id);
+    const handle=card.querySelector('.drag-handle');
+    initDrag(handle,id);
+  });
 }
 
 document.getElementById('url-input').addEventListener('keydown',e=>{if(e.key==='Enter')addSite()});
 document.getElementById('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 document.getElementById('l-user').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('l-pass').focus()});
 
-(async()=>{
-  const authed=await checkAuth();
-  if(authed) showApp();
-})();
+(async()=>{const authed=await checkAuth();if(authed)showApp();})();
 </script>
 </body>
 </html>
