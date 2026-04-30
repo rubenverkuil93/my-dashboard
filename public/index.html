@@ -54,10 +54,21 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .add-bar input:focus{border-color:var(--accent)}
 .btn-add{background:var(--accent-dim);border:1px solid var(--accent);border-radius:6px;padding:9px 18px;color:var(--accent);font-size:13px;cursor:pointer;font-family:var(--font-mono);white-space:nowrap;transition:background .15s}
 .btn-add:hover{background:rgba(0,255,136,.15)}
+.toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
+.toolbar-left{display:flex;align-items:center;gap:10px}
+.toolbar select{background:var(--surface);border:1px solid var(--border2);border-radius:5px;padding:5px 10px;color:var(--text);font-size:12px;font-family:var(--font-mono);outline:none}
+.countdown{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+
+/* site cards */
 .sites{display:flex;flex-direction:column;gap:8px}
-.site-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;transition:border-color .2s}
+.site-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;transition:border-color .2s,opacity .15s;cursor:default}
 .site-card:hover{border-color:var(--border2)}
+.site-card.dragging{opacity:.4;border-color:var(--accent)}
+.site-card.drag-over{border-color:var(--accent);border-style:dashed}
 .card-row{display:flex;align-items:center;gap:12px}
+.drag-handle{color:var(--border2);cursor:grab;font-size:16px;flex-shrink:0;user-select:none;transition:color .15s;line-height:1}
+.drag-handle:hover{color:var(--muted)}
+.drag-handle:active{cursor:grabbing}
 .status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .status-dot.online{background:var(--accent);box-shadow:0 0 6px var(--accent)}
 .status-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red)}
@@ -79,10 +90,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 .h-off{background:var(--red);opacity:.6}
 .h-uk{background:var(--border2)}
 .empty{text-align:center;padding:3rem;color:var(--muted);font-family:var(--font-mono);font-size:13px}
-.toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
-.toolbar-left{display:flex;align-items:center;gap:10px}
-.toolbar select{background:var(--surface);border:1px solid var(--border2);border-radius:5px;padding:5px 10px;color:var(--text);font-size:12px;font-family:var(--font-mono);outline:none}
-.countdown{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+
+/* modal */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100;align-items:flex-start;justify-content:center;padding:2rem 1rem;overflow-y:auto}
 .modal-overlay.open{display:flex}
 .modal{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:1.5rem;width:100%;max-width:480px;margin:auto}
@@ -215,6 +224,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-si
 <script>
 let sites=[],currentUser='',isAdmin=false,countdownTimer=null,countdownSec=0;
 let notifSettings={tgToken:'',tgChat:'',tgNotify:'both',email:''};
+let dragSrcId=null;
 
 function fmt(url){try{return new URL(url).hostname}catch(e){return url}}
 function timeAgo(ts){
@@ -226,6 +236,7 @@ function timeAgo(ts){
 }
 function fmtDate(d){return new Date(d).toLocaleDateString()}
 
+// ── AUTH ──
 async function doLogin(){
   const btn=document.getElementById('login-btn');
   const err=document.getElementById('login-error');
@@ -265,9 +276,12 @@ function showApp(){
   document.getElementById('app').style.display='block';
   document.getElementById('username-display').textContent=currentUser;
   document.getElementById('admin-badge').style.display=isAdmin?'inline':'none';
-  loadNotifSettings();loadSites();applyInterval();
+  loadNotifSettings();
+  loadSites();
+  applyInterval();
 }
 
+// ── SETTINGS ──
 function openSettings(){
   document.getElementById('s-newuser').value=currentUser;
   document.getElementById('s-newpass').value='';
@@ -305,6 +319,7 @@ async function saveCredentials(){
   }catch(e){err.textContent='Connection error';}
 }
 
+// ── USER MANAGEMENT ──
 async function loadUsers(){
   const list=document.getElementById('user-list');
   list.innerHTML='<div style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">Loading...</div>';
@@ -350,6 +365,7 @@ async function deleteUser(id,username){
   }catch(e){document.getElementById('user-error').textContent='Connection error';}
 }
 
+// ── NOTIFICATIONS ──
 function loadNotifSettings(){
   try{const s=localStorage.getItem('notif_settings');if(s)notifSettings=Object.assign(notifSettings,JSON.parse(s));}catch(e){}
 }
@@ -371,7 +387,6 @@ async function sendTelegram(msg){
     const r=await fetch(PROXY+encodeURIComponent(directUrl),{signal:AbortSignal.timeout(10000)});
     const d=await r.json();
     if(d.contents){try{const inner=JSON.parse(d.contents);if(inner.ok===true)return true;}catch(e){}}
-    if(d.status&&d.status.http_code===200)return true;
     return false;
   }catch(e){
     try{const r2=await fetch(directUrl,{signal:AbortSignal.timeout(10000)});const d2=await r2.json();return d2.ok===true;}catch(e2){return false;}
@@ -398,21 +413,22 @@ function notifyStatusChange(site,newStatus){
   }
 }
 
+// ── SITES ──
 async function loadSites(){
   try{
     const r=await fetch('/api/sites',{credentials:'include'});
-    const d=await r.json();
     if(!r.ok)return;
+    const d=await r.json();
     sites=d.sites.map(s=>({
       id:s.id,url:s.url,
       status:s.status||'unknown',
       responseTime:s.response_time,
       lastChecked:s.last_checked,
       uptime:s.uptime_pct,
-      history:JSON.parse(s.history||'[]')
+      history:(() => { try { return JSON.parse(s.history||'[]'); } catch(e) { return []; } })()
     }));
     render();
-  }catch(e){}
+  }catch(e){console.error('loadSites error',e);}
 }
 
 async function checkSite(site){
@@ -429,7 +445,7 @@ async function checkSite(site){
       site.lastChecked=new Date().toISOString();
       if(prev&&prev!=='checking'&&prev!=='unknown'&&prev!==site.status)notifyStatusChange(site,site.status);
     }
-  }catch(e){site.status='offline';}
+  }catch(e){site.status=prev||'unknown';}
   render();
 }
 
@@ -457,6 +473,40 @@ async function removeSite(id){
   try{
     await fetch('/api/sites',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),credentials:'include'});
     sites=sites.filter(s=>s.id!==id);render();
+  }catch(e){}
+}
+
+// ── DRAG & DROP ──
+function onDragStart(e,id){
+  dragSrcId=id;
+  e.dataTransfer.effectAllowed='move';
+  setTimeout(()=>e.target.closest('.site-card').classList.add('dragging'),0);
+}
+function onDragEnd(e){
+  e.target.closest('.site-card').classList.remove('dragging');
+  document.querySelectorAll('.site-card').forEach(c=>c.classList.remove('drag-over'));
+}
+function onDragOver(e,id){
+  e.preventDefault();
+  e.dataTransfer.dropEffect='move';
+  document.querySelectorAll('.site-card').forEach(c=>c.classList.remove('drag-over'));
+  if(id!==dragSrcId)e.target.closest('.site-card').classList.add('drag-over');
+}
+function onDrop(e,id){
+  e.preventDefault();
+  if(id===dragSrcId)return;
+  const fromIdx=sites.findIndex(s=>s.id===dragSrcId);
+  const toIdx=sites.findIndex(s=>s.id===id);
+  if(fromIdx===-1||toIdx===-1)return;
+  const moved=sites.splice(fromIdx,1)[0];
+  sites.splice(toIdx,0,moved);
+  render();
+  saveOrder();
+}
+async function saveOrder(){
+  const order=sites.map(s=>s.id);
+  try{
+    await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order}),credentials:'include'});
   }catch(e){}
 }
 
@@ -493,8 +543,14 @@ function render(){
   if(!sites.length){empty.style.display='block';list.innerHTML='';return;}
   empty.style.display='none';
   list.innerHTML=sites.map(s=>`
-    <div class="site-card">
+    <div class="site-card"
+      draggable="true"
+      ondragstart="onDragStart(event,${s.id})"
+      ondragend="onDragEnd(event)"
+      ondragover="onDragOver(event,${s.id})"
+      ondrop="onDrop(event,${s.id})">
       <div class="card-row">
+        <div class="drag-handle" title="Drag to reorder">⠿</div>
         <div class="status-dot ${s.status}"></div>
         <div class="site-info">
           <div class="site-host">${fmt(s.url)}</div>
@@ -520,7 +576,10 @@ document.getElementById('url-input').addEventListener('keydown',e=>{if(e.key==='
 document.getElementById('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 document.getElementById('l-user').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('l-pass').focus()});
 
-(async()=>{const authed=await checkAuth();if(authed)showApp();})();
+(async()=>{
+  const authed=await checkAuth();
+  if(authed) showApp();
+})();
 </script>
 </body>
 </html>

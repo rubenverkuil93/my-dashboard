@@ -37,23 +37,41 @@ module.exports = async (req, res) => {
           uptime_pct INT DEFAULT NULL,
           history TEXT DEFAULT '[]',
           added_by VARCHAR(100),
+          sort_order INT DEFAULT 0,
           created_at TIMESTAMP DEFAULT NOW()
         )
       `;
-      const { rows } = await sql`SELECT * FROM sites ORDER BY created_at ASC`;
+      try { await sql`ALTER TABLE sites ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0`; } catch(e) {}
+      const { rows } = await sql`SELECT * FROM sites ORDER BY sort_order ASC, created_at ASC`;
       return res.status(200).json({ ok: true, sites: rows });
     } catch (err) {
       return res.status(500).json({ error: err.message });
     }
   }
 
-  // POST - add a site
+  // POST - add a site OR reorder
   if (req.method === 'POST') {
+    // Reorder: body has { order: [id, id, id, ...] }
+    if (req.body.order) {
+      const { order } = req.body;
+      try {
+        for (let i = 0; i < order.length; i++) {
+          await sql`UPDATE sites SET sort_order = ${i} WHERE id = ${order[i]}`;
+        }
+        return res.status(200).json({ ok: true });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    }
+
+    // Add site
     const { url } = req.body;
     if (!url) return res.status(400).json({ error: 'URL required' });
     try {
+      const { rows: countRows } = await sql`SELECT COUNT(*) as c FROM sites`;
+      const sortOrder = parseInt(countRows[0].c);
       const { rows } = await sql`
-        INSERT INTO sites (url, added_by) VALUES (${url}, ${user.username})
+        INSERT INTO sites (url, added_by, sort_order) VALUES (${url}, ${user.username}, ${sortOrder})
         ON CONFLICT (url) DO NOTHING
         RETURNING *
       `;
