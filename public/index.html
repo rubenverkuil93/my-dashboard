@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Site Monitor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0a;--surface:#111;--surface2:#1a1a1a;
+  --border:#222;--border2:#2e2e2e;--text:#e8e8e8;--muted:#555;
+  --accent:#00ff88;--accent-dim:rgba(0,255,136,.08);
+  --red:#ff4455;--red-dim:rgba(255,68,85,.08);
+  --amber:#ffaa00;--amber-dim:rgba(255,170,0,.08);
+  --font-mono:'IBM Plex Mono',monospace;--font-sans:'IBM Plex Sans',sans-serif;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:14px;min-height:100vh}
+
+/* ── LOGIN ── */
+#login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:2rem}
+.login-box{width:100%;max-width:340px}
+.login-mark{font-family:var(--font-mono);font-size:10px;letter-spacing:.15em;color:var(--muted);text-transform:uppercase;margin-bottom:2.5rem}
+.login-mark span{color:var(--accent)}
+.login-title{font-size:24px;font-weight:300;letter-spacing:-.03em;margin-bottom:.25rem}
+.login-sub{font-size:13px;color:var(--muted);margin-bottom:2rem}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field label{font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.field input{background:var(--surface);border:1px solid var(--border2);border-radius:6px;padding:10px 14px;color:var(--text);font-family:var(--font-sans);font-size:14px;outline:none;transition:border-color .15s;width:100%}
+.field input:focus{border-color:var(--accent)}
+.btn-primary{width:100%;background:var(--accent);color:#000;border:none;border-radius:6px;padding:11px;font-family:var(--font-sans);font-size:14px;font-weight:500;cursor:pointer;margin-top:8px;transition:opacity .15s}
+.btn-primary:hover{opacity:.85}
+.btn-primary:disabled{opacity:.4;cursor:not-allowed}
+.login-error{font-size:12px;color:var(--red);margin-top:10px;min-height:16px;font-family:var(--font-mono)}
+
+/* ── APP ── */
+#app{display:none;min-height:100vh}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:.75rem 1.5rem;border-bottom:1px solid var(--border);background:var(--surface)}
+.topbar-left{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;color:var(--muted)}
+.topbar-left span{color:var(--accent)}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.user-badge{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.user-badge strong{color:var(--text)}
+.btn-sm{background:transparent;border:1px solid var(--border2);border-radius:5px;padding:5px 12px;color:var(--muted);font-size:12px;cursor:pointer;font-family:var(--font-sans);transition:all .15s}
+.btn-sm:hover{border-color:var(--border2);color:var(--text);background:var(--surface2)}
+.btn-sm.danger:hover{border-color:var(--red);color:var(--red)}
+
+.main{max-width:860px;margin:0 auto;padding:2rem 1.5rem}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.5rem}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1rem}
+.stat-label{font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.stat-val{font-size:22px;font-weight:300;letter-spacing:-.02em}
+.stat-val.green{color:var(--accent)}
+.stat-val.red{color:var(--red)}
+
+/* add bar */
+.add-bar{display:flex;gap:8px;margin-bottom:1.5rem}
+.add-bar input{flex:1;background:var(--surface);border:1px solid var(--border2);border-radius:6px;padding:9px 14px;color:var(--text);font-family:var(--font-mono);font-size:13px;outline:none;transition:border-color .15s}
+.add-bar input:focus{border-color:var(--accent)}
+.btn-add{background:var(--accent-dim);border:1px solid var(--accent);border-radius:6px;padding:9px 18px;color:var(--accent);font-size:13px;cursor:pointer;font-family:var(--font-mono);white-space:nowrap;transition:background .15s}
+.btn-add:hover{background:rgba(0,255,136,.15)}
+
+/* site cards */
+.sites{display:flex;flex-direction:column;gap:8px}
+.site-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;transition:border-color .2s}
+.site-card:hover{border-color:var(--border2)}
+.card-row{display:flex;align-items:center;gap:12px}
+.status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.status-dot.online{background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.status-dot.offline{background:var(--red);box-shadow:0 0 6px var(--red)}
+.status-dot.checking{background:var(--amber);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.site-info{flex:1;min-width:0}
+.site-host{font-family:var(--font-mono);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.site-meta{font-size:11px;color:var(--muted);margin-top:3px;display:flex;gap:12px;font-family:var(--font-mono)}
+.badge{font-family:var(--font-mono);font-size:10px;letter-spacing:.05em;padding:2px 8px;border-radius:4px;flex-shrink:0}
+.badge.online{background:var(--accent-dim);color:var(--accent);border:1px solid rgba(0,255,136,.2)}
+.badge.offline{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,68,85,.2)}
+.badge.checking{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,170,0,.2)}
+.card-actions{display:flex;gap:6px}
+.history-bar{display:flex;gap:2px;margin-top:8px;height:4px}
+.history-bar span{flex:1;border-radius:2px}
+.h-on{background:var(--accent);opacity:.6}
+.h-off{background:var(--red);opacity:.6}
+.h-uk{background:var(--border2)}
+.empty{text-align:center;padding:3rem;color:var(--muted);font-family:var(--font-mono);font-size:13px}
+
+/* settings modal */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;align-items:center;justify-content:center;padding:1rem}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:1.5rem;width:100%;max-width:400px}
+.modal-title{font-size:16px;font-weight:500;margin-bottom:1.25rem;display:flex;justify-content:space-between;align-items:center}
+.modal-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;line-height:1}
+.modal-close:hover{color:var(--text)}
+.modal-section{font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:1rem 0 .5rem}
+.modal-error{font-size:12px;color:var(--red);font-family:var(--font-mono);margin-top:8px;min-height:16px}
+.modal-success{font-size:12px;color:var(--accent);font-family:var(--font-mono);margin-top:8px;min-height:16px}
+.modal-divider{border:none;border-top:1px solid var(--border);margin:1.25rem 0}
+.btn-danger{width:100%;background:var(--red-dim);border:1px solid var(--red);border-radius:6px;padding:10px;color:var(--red);font-family:var(--font-sans);font-size:13px;cursor:pointer;margin-top:6px;transition:background .15s}
+.btn-danger:hover{background:rgba(255,68,85,.15)}
+
+/* auto-refresh bar */
+.toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
+.toolbar-left{display:flex;align-items:center;gap:10px}
+.toolbar select{background:var(--surface);border:1px solid var(--border2);border-radius:5px;padding:5px 10px;color:var(--text);font-size:12px;font-family:var(--font-mono);outline:none}
+.countdown{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-mark"><span>◆</span> site monitor</div>
+    <div class="login-title">Welcome back</div>
+    <div class="login-sub">Sign in to access your dashboard</div>
+    <div class="field"><label>Username</label><input type="text" id="l-user" autocomplete="username" placeholder="your username"/></div>
+    <div class="field"><label>Password</label><input type="password" id="l-pass" autocomplete="current-password" placeholder="••••••••"/></div>
+    <button class="btn-primary" id="login-btn" onclick="doLogin()">Sign in</button>
+    <div class="login-error" id="login-error"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="topbar">
+    <div class="topbar-left"><span>◆</span> site monitor</div>
+    <div class="topbar-right">
+      <div class="user-badge">signed in as <strong id="username-display">—</strong></div>
+      <button class="btn-sm" onclick="openSettings()">Settings</button>
+      <button class="btn-sm danger" onclick="doLogout()">Sign out</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="stats">
+      <div class="stat"><div class="stat-label">Total</div><div class="stat-val" id="s-total">0</div></div>
+      <div class="stat"><div class="stat-label">Online</div><div class="stat-val green" id="s-online">0</div></div>
+      <div class="stat"><div class="stat-label">Offline</div><div class="stat-val red" id="s-offline">0</div></div>
+      <div class="stat"><div class="stat-label">Avg response</div><div class="stat-val" id="s-avg">—</div></div>
+    </div>
+    <div class="add-bar">
+      <input type="text" id="url-input" placeholder="https://example.com" />
+      <button class="btn-add" onclick="addSite()">+ Add site</button>
+    </div>
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <select id="interval-sel" onchange="applyInterval()">
+          <option value="0">No auto-refresh</option>
+          <option value="60">Every 1 min</option>
+          <option value="300" selected>Every 5 min</option>
+          <option value="600">Every 10 min</option>
+        </select>
+        <span class="countdown" id="countdown"></span>
+      </div>
+      <button class="btn-sm" onclick="checkAll()">Refresh all</button>
+    </div>
+    <div class="sites" id="sites-list"></div>
+    <div class="empty" id="empty-state">No sites yet. Add a URL above to start monitoring.</div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal">
+    <div class="modal-title">
+      Settings
+      <button class="modal-close" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="modal-section">Change username</div>
+    <div class="field"><label>New username</label><input type="text" id="s-newuser" placeholder="new username"/></div>
+    <div class="modal-section">Change password</div>
+    <div class="field"><label>New password</label><input type="password" id="s-newpass" placeholder="leave blank to keep current"/></div>
+    <div class="modal-section">Confirm with current password</div>
+    <div class="field"><label>Current password</label><input type="password" id="s-curpass" placeholder="required to save changes"/></div>
+    <div class="modal-error" id="settings-error"></div>
+    <div class="modal-success" id="settings-success"></div>
+    <button class="btn-primary" onclick="saveCredentials()" style="margin-top:4px">Save changes</button>
+    <hr class="modal-divider"/>
+    <div class="modal-section">Danger zone</div>
+    <button class="btn-danger" onclick="doLogout()">Sign out</button>
+  </div>
+</div>
+
+<script>
+const PROXY = 'https://api.allorigins.win/get?url=';
+let sites = [], currentUser = '', countdownTimer = null, countdownSec = 0;
+
+function uid(){ return Math.random().toString(36).slice(2,9) }
+function fmt(url){ try{ return new URL(url).hostname }catch(e){ return url } }
+function timeAgo(ts){
+  if(!ts) return 'never';
+  const s = Math.round((Date.now()-ts)/1000);
+  if(s<60) return s+'s ago';
+  if(s<3600) return Math.floor(s/60)+'m ago';
+  return Math.floor(s/3600)+'h ago';
+}
+
+// ── AUTH ──
+async function doLogin(){
+  const btn = document.getElementById('login-btn');
+  const err = document.getElementById('login-error');
+  const username = document.getElementById('l-user').value.trim();
+  const password = document.getElementById('l-pass').value;
+  err.textContent = '';
+  if(!username || !password){ err.textContent = 'fill in both fields'; return; }
+  btn.disabled = true; btn.textContent = 'Signing in...';
+  try{
+    const r = await fetch('/api/login',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({username, password}), credentials:'include'
+    });
+    const d = await r.json();
+    if(!r.ok){ err.textContent = d.error || 'Invalid credentials'; btn.disabled=false; btn.textContent='Sign in'; return; }
+    currentUser = d.username;
+    showApp();
+  }catch(e){
+    err.textContent = 'Connection error'; btn.disabled=false; btn.textContent='Sign in';
+  }
+}
+
+async function doLogout(){
+  await fetch('/api/logout',{method:'POST',credentials:'include'});
+  document.getElementById('app').style.display='none';
+  document.getElementById('login-screen').style.display='flex';
+  document.getElementById('l-pass').value='';
+  document.getElementById('login-btn').disabled=false;
+  document.getElementById('login-btn').textContent='Sign in';
+}
+
+async function checkAuth(){
+  try{
+    const r = await fetch('/api/me',{credentials:'include'});
+    if(!r.ok) return false;
+    const d = await r.json();
+    currentUser = d.username;
+    return true;
+  }catch(e){ return false; }
+}
+
+function showApp(){
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('app').style.display='block';
+  document.getElementById('username-display').textContent = currentUser;
+  document.getElementById('s-newuser').value = currentUser;
+  loadSites(); applyInterval();
+}
+
+// ── SETTINGS ──
+function openSettings(){
+  document.getElementById('s-newuser').value = currentUser;
+  document.getElementById('s-newpass').value = '';
+  document.getElementById('s-curpass').value = '';
+  document.getElementById('settings-error').textContent = '';
+  document.getElementById('settings-success').textContent = '';
+  document.getElementById('settings-modal').classList.add('open');
+}
+function closeSettings(){ document.getElementById('settings-modal').classList.remove('open') }
+
+async function saveCredentials(){
+  const err = document.getElementById('settings-error');
+  const suc = document.getElementById('settings-success');
+  err.textContent=''; suc.textContent='';
+  const newUsername = document.getElementById('s-newuser').value.trim();
+  const newPassword = document.getElementById('s-newpass').value;
+  const currentPassword = document.getElementById('s-curpass').value;
+  if(!currentPassword){ err.textContent='current password is required'; return; }
+  try{
+    const r = await fetch('/api/update-credentials',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({currentPassword, newUsername: newUsername||undefined, newPassword: newPassword||undefined}),
+      credentials:'include'
+    });
+    const d = await r.json();
+    if(!r.ok){ err.textContent = d.error || 'Update failed'; return; }
+    currentUser = d.username;
+    document.getElementById('username-display').textContent = currentUser;
+    document.getElementById('s-curpass').value='';
+    document.getElementById('s-newpass').value='';
+    suc.textContent = 'Saved!';
+    setTimeout(()=>suc.textContent='', 3000);
+  }catch(e){ err.textContent='Connection error'; }
+}
+
+// ── SITES ──
+function loadSites(){
+  try{ const s = localStorage.getItem('wst_sites'); if(s) sites=JSON.parse(s); }catch(e){}
+  render();
+}
+function saveSites(){ try{ localStorage.setItem('wst_sites', JSON.stringify(sites)); }catch(e){} }
+
+async function checkSite(site){
+  const prev = site.status;
+  site.status='checking'; render();
+  const t0 = Date.now();
+  try{
+    const r = await fetch(PROXY+encodeURIComponent(site.url),{signal:AbortSignal.timeout(9000)});
+    const ms = Date.now()-t0;
+    const d = await r.json();
+    const up = (d.status&&d.status.http_code&&d.status.http_code<400)||!!d.contents;
+    site.status = up?'online':'offline';
+    site.responseTime = up?ms:null;
+  }catch(e){ site.status='offline'; site.responseTime=null; }
+  site.lastChecked = Date.now();
+  site.history = site.history||[];
+  site.history.push(site.status==='online'?1:0);
+  if(site.history.length>30) site.history=site.history.slice(-30);
+  site.uptime = Math.round(site.history.filter(x=>x===1).length/site.history.length*100);
+  saveSites(); render();
+}
+
+async function checkAll(){
+  countdownSec = parseInt(document.getElementById('interval-sel').value)||300;
+  await Promise.all(sites.map(s=>checkSite(s)));
+}
+
+function addSite(){
+  let val = document.getElementById('url-input').value.trim();
+  if(!val) return;
+  if(!/^https?:\/\//i.test(val)) val='https://'+val;
+  if(sites.find(s=>s.url===val)) return;
+  const site={id:uid(),url:val,status:'checking',lastChecked:null,responseTime:null,history:[],uptime:null};
+  sites.push(site);
+  document.getElementById('url-input').value='';
+  saveSites(); render(); checkSite(site);
+}
+
+function removeSite(id){ sites=sites.filter(s=>s.id!==id); saveSites(); render(); }
+
+function applyInterval(){
+  clearInterval(countdownTimer);
+  document.getElementById('countdown').textContent='';
+  const sec = parseInt(document.getElementById('interval-sel').value)||0;
+  if(!sec) return;
+  countdownSec=sec;
+  tick();
+  countdownTimer=setInterval(tick,1000);
+}
+function tick(){
+  countdownSec--;
+  if(countdownSec<=0){ checkAll(); return; }
+  const m=Math.floor(countdownSec/60),s=countdownSec%60;
+  document.getElementById('countdown').textContent='next in '+(m?m+'m ':'')+s+'s';
+}
+
+function historyBars(h){
+  if(!h||!h.length) return Array(20).fill('<span class="h-uk"></span>').join('');
+  const pad=[...Array(Math.max(0,20-h.length)).fill(-1),...h.slice(-20)];
+  return pad.map(v=>v===-1?'<span class="h-uk"></span>':v?'<span class="h-on"></span>':'<span class="h-off"></span>').join('');
+}
+
+function render(){
+  const list=document.getElementById('sites-list');
+  const empty=document.getElementById('empty-state');
+  const online=sites.filter(s=>s.status==='online').length;
+  const offline=sites.filter(s=>s.status==='offline').length;
+  const times=sites.filter(s=>s.responseTime).map(s=>s.responseTime);
+  const avg=times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):null;
+  document.getElementById('s-total').textContent=sites.length;
+  document.getElementById('s-online').textContent=online;
+  document.getElementById('s-offline').textContent=offline;
+  document.getElementById('s-avg').textContent=avg?avg+'ms':'—';
+  if(!sites.length){empty.style.display='block';list.innerHTML='';return;}
+  empty.style.display='none';
+  list.innerHTML=sites.map(s=>`
+    <div class="site-card">
+      <div class="card-row">
+        <div class="status-dot ${s.status}"></div>
+        <div class="site-info">
+          <div class="site-host">${fmt(s.url)}</div>
+          <div class="site-meta">
+            <span>${s.url}</span>
+            <span>${timeAgo(s.lastChecked)}</span>
+            ${s.responseTime?`<span>${s.responseTime}ms</span>`:''}
+            ${s.uptime!==null?`<span>${s.uptime}% up</span>`:''}
+          </div>
+        </div>
+        <span class="badge ${s.status}">${s.status==='checking'?'checking…':s.status}</span>
+        <div class="card-actions">
+          <button class="btn-sm" onclick="checkSite(sites.find(x=>x.id==='${s.id}'))">Check</button>
+          <button class="btn-sm danger" onclick="removeSite('${s.id}')">Remove</button>
+        </div>
+      </div>
+      <div class="history-bar">${historyBars(s.history)}</div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('url-input').addEventListener('keydown',e=>{if(e.key==='Enter')addSite()});
+document.getElementById('l-pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+document.getElementById('l-user').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('l-pass').focus()});
+
+// Boot
+(async()=>{
+  const authed = await checkAuth();
+  if(authed) showApp();
+})();
+</script>
+</body>
+</html>
